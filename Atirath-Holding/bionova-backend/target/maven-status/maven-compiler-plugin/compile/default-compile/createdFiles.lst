@@ -1,4 +1,5 @@
 com\bionova\controller\CompanyController.class
+com\bionova\service\ModulesSummaryService.class
 com\bionova\service\ProjectStatusCascadeService.class
 com\bionova\service\ProcessWorkflowService.class
 com\bionova\entity\RoleBasedEmployeeMapping.class
@@ -31,6 +32,7 @@ com\bionova\config\SQLParenCheck.class
 com\bionova\entity\PlantMaster.class
 com\bionova\repository\visitor\VisitorMaterialOutwardRepository.class
 com\bionova\entity\DesignationMaster.class
+com\bionova\entity\harvesting\HarvestMachinery.class
 com\bionova\repository\inventory\InventoryPipingRepository.class
 com\bionova\entity\executive\ExecutiveEscrowAccount.class
 com\bionova\controller\DeptCoyPltMapController.class
@@ -59,6 +61,7 @@ com\bionova\entity\inventory\SkuSequenceCounter$SkuSequenceCounterBuilder.class
 com\bionova\controller\DprController.class
 com\bionova\dto\UserDashboardResponseDto.class
 com\bionova\repository\assetmaintenance\MaintenanceScheduleRepository.class
+com\bionova\repository\harvesting\SilageBunkerRepository.class
 com\bionova\entity\ProjectTaskExternalToken.class
 com\bionova\repository\executive\ExecutiveAlertRepository.class
 com\bionova\dto\UserDashboardResponseDto$MetricCardDto.class
@@ -97,6 +100,7 @@ com\bionova\dto\UserDashboardResponseDto$RecentActivityDto.class
 com\bionova\dto\UserDashboardResponseDto$TodoTaskDto.class
 com\bionova\controller\DesignationController.class
 com\bionova\config\DatabaseFixer.class
+com\bionova\entity\harvesting\PlantationParcel.class
 com\bionova\dto\ExternalTaskViewDto$ExternalTaskViewDtoBuilder.class
 com\bionova\entity\inventory\SkuMaster.class
 com\bionova\repository\TaskLiveRepository.class
@@ -192,6 +196,7 @@ com\bionova\repository\inventory\SkuMasterRepository.class
 com\bionova\repository\visitor\VisitorAppointmentRepository.class
 com\bionova\entity\inventory\InventoryAlert.class
 com\bionova\repository\inventory\InventoryWeighbridgeRepository.class
+com\bionova\repository\harvesting\PlantationParcelRepository.class
 com\bionova\repository\ExternalEmployeeRepository.class
 com\bionova\config\SqlMigrateSku.class
 com\bionova\dto\ProjectDashboardResponse$UpcomingMilestoneItem.class
@@ -230,10 +235,13 @@ com\bionova\repository\inventory\SkuSequenceCounterRepository.class
 com\bionova\repository\procurement\ProcurementSupplierRepository.class
 com\bionova\controller\ProjectAccessController.class
 com\bionova\dto\AdminDashboardResponse$ProjectProgressDto$ProjectProgressDtoBuilder.class
+com\bionova\repository\dispatchlogistics\RouteCorridorRepository.class
 com\bionova\entity\ReviewerMaster.class
 com\bionova\service\AdminDashboardService.class
 com\bionova\controller\HarvestingController.class
 com\bionova\entity\RoleBasedAccessControlId.class
+com\bionova\entity\dispatchlogistics\RouteCorridor.class
+com\bionova\entity\harvesting\SilageBunker.class
 com\bionova\repository\TaskDraftRepository.class
 com\bionova\dto\LoginResponse.class
 com\bionova\repository\RoleBasedAccessControlRepository.class
@@ -255,6 +263,7 @@ com\bionova\entity\procurement\ProcurementSupplier.class
 com\bionova\dto\ResetPasswordRequest.class
 com\bionova\entity\dispatchlogistics\VehicleTripSheet.class
 com\bionova\enums\ProcessStatus.class
+com\bionova\repository\harvesting\HarvestMachineryRepository.class
 com\bionova\controller\VisitorController.class
 com\bionova\entity\dispatchlogistics\LogisticsWeighbridgeSlip.class
 com\bionova\entity\ChecklistMaster.class
@@ -264,6 +273,7 @@ com\bionova\controller\LandmasterController.class
 com\bionova\entity\inventory\InventoryWeighbridge.class
 com\bionova\repository\ChecklistMasterRepository.class
 com\bionova\repository\ProjectLiveRepository.class
+com\bionova\service\PlantScopeService.class
 com\bionova\entity\EmployeeSettings.class
 com\bionova\entity\TaskPriorityMaster.class
 com\bionova\repository\RoleBasedEmployeeMappingRepository.class

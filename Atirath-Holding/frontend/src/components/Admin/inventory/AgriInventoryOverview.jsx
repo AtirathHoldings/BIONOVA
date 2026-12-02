@@ -25,9 +25,12 @@ import {
   Copy,
   Check,
   Lock,
-  Sparkles
+  Sparkles,
+  Clock,
+  BellRing
 } from "lucide-react";
 import SkuPreviewCard from "./SkuPreviewCard";
+import TableActionMenu from "../../TableActionMenu.jsx";
 import {
   getSkuMasterDataSync,
   fetchSkuMasterData,
@@ -35,93 +38,30 @@ import {
   generateLiveSkuPreview,
   allocateBackendSku
 } from "./skuService";
-import { getInventoryItems, saveInventoryItem, deleteInventoryItem } from "./inventoryApi";
+import {
+  getInventoryItems,
+  saveInventoryItem,
+  deleteInventoryItem,
+  getExpiryTierDetails,
+  saveStockAlert
+} from "./inventoryApi";
+import { fetchActivePlants, getUserPlantScope, filterRecordsByPlant, isPlantMatch } from "../../../utils/plantContext";
 
 const STORAGE_KEY = "bionova_inventory_items_v1";
 
-const INITIAL_ITEMS = [
-  {
-    id: 1,
-    sku: "AGR-SD-001",
-    name: "Super Napier Hybrid Grass Stem Cuttings",
-    category: "Seeds",
-    batchNo: "LOT-2026-NPR01",
-    currentStock: 25000,
-    reorderThreshold: 5000,
-    uom: "Kg",
-    plantLocation: "Plant 1 - Hyderabad East CBG",
-    unitCost: 12,
-    expiryDate: "2027-06-30",
-    supplier: "Telangana State Seeds Dev Corp",
-    notes: "High biomass yield energy crop for primary anaerobic digester feedstock."
-  },
-  {
-    id: 2,
-    sku: "AGR-CH-002",
-    name: "Anaerobic Methanogenic Bacterial Inoculant",
-    category: "Agrochemicals",
-    batchNo: "LOT-2026-BIO09",
-    currentStock: 850,
-    reorderThreshold: 200,
-    uom: "Ltr",
-    plantLocation: "Plant 1 - Hyderabad East CBG",
-    unitCost: 450,
-    expiryDate: "2027-03-15",
-    supplier: "Biochem Agrotech Solutions Ltd",
-    notes: "Specialized thermophilic culture to accelerate biogas production."
-  },
-  {
-    id: 3,
-    sku: "AGR-EQ-003",
-    name: "Heavy-Duty Biomass Forage Harvester Blades",
-    category: "Equipment",
-    batchNo: "LOT-2026-BLD14",
-    currentStock: 18,
-    reorderThreshold: 6,
-    uom: "Sets",
-    plantLocation: "Plant 2 - Medak Agri Hub",
-    unitCost: 14500,
-    expiryDate: "N/A",
-    supplier: "Claas Agriculture India Pvt Ltd",
-    notes: "High manganese steel replacement blades for Claas Jaguar harvester fleet."
-  },
-  {
-    id: 4,
-    sku: "AGR-SD-004",
-    name: "Sorghum Bicolor (Sweet Sorghum) High-Brix Seeds",
-    category: "Seeds",
-    batchNo: "LOT-2026-SRG04",
-    currentStock: 4200,
-    reorderThreshold: 1000,
-    uom: "Kg",
-    plantLocation: "Plant 3 - Nalgonda Biomass Facility",
-    unitCost: 85,
-    expiryDate: "2027-08-20",
-    supplier: "Advanta Golden Seeds India Ltd",
-    notes: "High sugar content sorghum feedstock buffer for monsoon season."
-  }
-];
-
 const AgriInventoryOverview = ({ screenPerm }) => {
-  // Inventory state
-  const [items, setItems] = useState(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      return INITIAL_ITEMS;
-    } catch (e) {
-      return INITIAL_ITEMS;
-    }
-  });
+  // Inventory state (Live DB Only)
+  const [items, setItems] = useState([]);
+
+  const plantScope = getUserPlantScope();
+  const [plants, setPlants] = useState([]);
 
   // Filter & Search states
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [plantFilter, setPlantFilter] = useState("All");
+  const [expiryFilter, setExpiryFilter] = useState("All");
 
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -138,16 +78,16 @@ const AgriInventoryOverview = ({ screenPerm }) => {
   // Add/Edit Form State
   const [formData, setFormData] = useState({
     sku: "",
-    itemType: "MZE",
-    grade: "A1",
-    packSize: "050",
+    itemType: "",
+    grade: "",
+    packSize: "",
     name: "",
-    category: "Feedstock",
+    category: "",
     batchNo: "",
     currentStock: 0,
     reorderThreshold: 10,
     uom: "Kg",
-    plantLocation: "Plant 1 - Hyderabad East CBG",
+    plantLocation: plantScope.isPlantRestricted ? plantScope.userPltNm : "",
     unitCost: 0,
     expiryDate: "",
     supplier: "",
@@ -162,6 +102,10 @@ const AgriInventoryOverview = ({ screenPerm }) => {
   useEffect(() => {
     fetchSkuMasterData().then(data => { if (data) setMasterData(data); });
     fetchNextSerial("AGR").then(s => { if (s) setNextSerial(s); });
+    const loadPlants = () => fetchActivePlants().then(setPlants);
+    loadPlants();
+    window.addEventListener("plantsUpdated", loadPlants);
+    return () => window.removeEventListener("plantsUpdated", loadPlants);
   }, []);
 
   const updateSpecAndSku = (field, val) => {
@@ -201,14 +145,35 @@ const AgriInventoryOverview = ({ screenPerm }) => {
     return { label: "In Stock", class: "inv-status-instock" };
   };
 
-  // KPIs
-  const totalItemsCount = items.length;
-  const totalAssetVal = items.reduce((sum, item) => sum + (Number(item.currentStock) * Number(item.unitCost || 0)), 0);
-  const lowStockCount = items.filter(i => Number(i.currentStock) > 0 && Number(i.currentStock) <= Number(i.reorderThreshold)).length;
-  const outOfStockCount = items.filter(i => Number(i.currentStock) <= 0).length;
+  // Scoped Items & KPIs
+  const scopedItems = plantScope.isPlantRestricted
+    ? filterRecordsByPlant(items, (i) => i.plantLocation)
+    : items;
 
-  // Filtered List
-  const filteredItems = items.filter(item => {
+  const totalItemsCount = scopedItems.length;
+  const totalAssetVal = scopedItems.reduce((sum, item) => sum + (Number(item.currentStock) * Number(item.unitCost || 0)), 0);
+  const lowStockCount = scopedItems.filter(i => Number(i.currentStock) > 0 && Number(i.currentStock) <= Number(i.reorderThreshold)).length;
+  const outOfStockCount = scopedItems.filter(i => Number(i.currentStock) <= 0).length;
+
+  // Real-Time Multi-Tier Expiry Statistics
+  const expiryStats = scopedItems.reduce(
+    (acc, item) => {
+      const exp = getExpiryTierDetails(item.expiryDate);
+      if (!exp || !exp.isAlert) return acc;
+      acc.total++;
+      if (exp.tierKey === "expired" || exp.tierKey === "expired_today") acc.expired++;
+      else if (exp.tierKey === "below_7") acc.below7++;
+      else if (exp.tierKey === "below_15") acc.below15++;
+      else if (exp.tierKey === "below_30") acc.below30++;
+      else if (exp.tierKey === "below_60") acc.below60++;
+      else if (exp.tierKey === "below_90") acc.below90++;
+      return acc;
+    },
+    { total: 0, expired: 0, below7: 0, below15: 0, below30: 0, below60: 0, below90: 0 }
+  );
+
+  // Filtered List with Real-Time Expiry Tier Matching
+  const filteredItems = scopedItems.filter(item => {
     const s = (searchTerm || "").toLowerCase();
     const matchesSearch =
       (item.name || "").toLowerCase().includes(s) ||
@@ -217,7 +182,7 @@ const AgriInventoryOverview = ({ screenPerm }) => {
       (item.supplier || "").toLowerCase().includes(s);
 
     const matchesCategory = categoryFilter === "All" || item.category === categoryFilter;
-    const matchesPlant = plantFilter === "All" || item.plantLocation === plantFilter;
+    const matchesPlant = plantFilter === "All" || isPlantMatch(item.plantLocation, plantFilter);
 
     let matchesStatus = true;
     const status = getStockStatus(item.currentStock, item.reorderThreshold).label;
@@ -225,7 +190,25 @@ const AgriInventoryOverview = ({ screenPerm }) => {
       matchesStatus = status === statusFilter;
     }
 
-    return matchesSearch && matchesCategory && matchesPlant && matchesStatus;
+    let matchesExpiry = true;
+    const exp = getExpiryTierDetails(item.expiryDate);
+    if (expiryFilter === "expired") {
+      matchesExpiry = exp.tierKey === "expired" || exp.tierKey === "expired_today";
+    } else if (expiryFilter === "below_7") {
+      matchesExpiry = exp.tierKey === "below_7";
+    } else if (expiryFilter === "below_15") {
+      matchesExpiry = exp.tierKey === "below_15";
+    } else if (expiryFilter === "below_30") {
+      matchesExpiry = exp.tierKey === "below_30";
+    } else if (expiryFilter === "below_60") {
+      matchesExpiry = exp.tierKey === "below_60";
+    } else if (expiryFilter === "below_90") {
+      matchesExpiry = exp.tierKey === "below_90";
+    } else if (expiryFilter === "any_expiring") {
+      matchesExpiry = exp.isAlert === true;
+    }
+
+    return matchesSearch && matchesCategory && matchesPlant && matchesStatus && matchesExpiry;
   });
 
   // Open Add Modal
@@ -234,27 +217,30 @@ const AgriInventoryOverview = ({ screenPerm }) => {
     setNextSerial(freshSerial);
     setModalMode("add");
     const initialSpecs = {
-      itemType: "MZE",
-      grade: "A1",
-      packSize: "050"
+      itemType: "",
+      grade: "",
+      packSize: ""
     };
     const preview = generateLiveSkuPreview("AGRI", initialSpecs, freshSerial);
+    const defaultPlant = plantScope.isPlantRestricted
+      ? plantScope.userPltNm
+      : "";
     setFormData({
       sku: preview.sku,
-      itemType: "MZE",
-      grade: "A1",
-      packSize: "050",
-      name: "Maize Grain & High-Energy Silage",
-      category: "Feedstock",
-      batchNo: `BN-LOT-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-      currentStock: 100,
-      reorderThreshold: 20,
-      uom: "Kg",
-      plantLocation: "Plant 1 - Hyderabad East CBG",
-      unitCost: 22,
+      itemType: "",
+      grade: "",
+      packSize: "",
+      name: "",
+      category: "",
+      batchNo: "",
+      currentStock: "",
+      reorderThreshold: "",
+      uom: "",
+      plantLocation: defaultPlant,
+      unitCost: "",
       expiryDate: "",
-      supplier: "Telangana State Agro Federation",
-      notes: "Primary anaerobic digester feedstock buffer."
+      supplier: "",
+      notes: ""
     });
     setIsModalOpen(true);
   };
@@ -294,8 +280,24 @@ const AgriInventoryOverview = ({ screenPerm }) => {
   // Save Item (Add or Edit)
   const handleSaveItem = async (e) => {
     e.preventDefault();
-    if (!formData.name.trim()) {
+    if (!formData.name?.trim()) {
       alert("Please enter an item name.");
+      return;
+    }
+    if (!formData.batchNo?.trim()) {
+      alert("Please enter a batch / lot number.");
+      return;
+    }
+    if (formData.currentStock === "" || formData.currentStock === null || formData.currentStock === undefined) {
+      alert("Please enter current stock quantity.");
+      return;
+    }
+    if (formData.reorderThreshold === "" || formData.reorderThreshold === null || formData.reorderThreshold === undefined) {
+      alert("Please enter reorder minimum threshold.");
+      return;
+    }
+    if (!formData.expiryDate) {
+      alert("Please select an expiry date.");
       return;
     }
 
@@ -317,6 +319,7 @@ const AgriInventoryOverview = ({ screenPerm }) => {
       };
       setItems(prev => [newItem, ...prev.filter(i => i.id !== tempId)]);
       setIsModalOpen(false);
+
       try {
         const res = await saveInventoryItem(newItem);
         if (res && res.id) {
@@ -335,6 +338,7 @@ const AgriInventoryOverview = ({ screenPerm }) => {
       };
       setItems(prev => prev.map(it => it.id === selectedItem.id ? updatedItem : it));
       setIsModalOpen(false);
+
       try {
         await saveInventoryItem(updatedItem, selectedItem.id);
       } catch (err) {
@@ -580,10 +584,12 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                     Feedstock / Item Type [ITEM] *
                   </label>
                   <select
-                    value={formData.itemType || "MZE"}
+                    required
+                    value={formData.itemType || ""}
                     onChange={(e) => updateSpecAndSku("itemType", e.target.value)}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
                   >
+                    <option value="">-- Select Item Type --</option>
                     {(masterData.AGRI?.ITEM_TYPE || DEFAULT_MASTER_DATA.AGRI.ITEM_TYPE).map(it => (
                       <option key={it.code} value={it.code}>{it.label}</option>
                     ))}
@@ -595,10 +601,12 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                     Quality Grade [GRADE] *
                   </label>
                   <select
-                    value={formData.grade || "A1"}
+                    required
+                    value={formData.grade || ""}
                     onChange={(e) => updateSpecAndSku("grade", e.target.value)}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
                   >
+                    <option value="">-- Select Grade --</option>
                     {(masterData.AGRI?.GRADE || DEFAULT_MASTER_DATA.AGRI.GRADE).map(gr => (
                       <option key={gr.code} value={gr.code}>{gr.label}</option>
                     ))}
@@ -610,10 +618,12 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                     Pack Size / Packaging [PACK_SIZE] *
                   </label>
                   <select
-                    value={formData.packSize || "050"}
+                    required
+                    value={formData.packSize || ""}
                     onChange={(e) => updateSpecAndSku("packSize", e.target.value)}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
                   >
+                    <option value="">-- Select Pack Size --</option>
                     {(masterData.AGRI?.PACK_SIZE || DEFAULT_MASTER_DATA.AGRI.PACK_SIZE).map(pk => (
                       <option key={pk.code} value={pk.code}>{pk.label}</option>
                     ))}
@@ -625,10 +635,12 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                     Category *
                   </label>
                   <select
-                    value={formData.category}
+                    required
+                    value={formData.category || ""}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
                   >
+                    <option value="">-- Select Category --</option>
                     <option value="Feedstock">Agri Feedstock</option>
                     <option value="Seeds">Seeds</option>
                     <option value="Agrochemicals">Agrochemicals</option>
@@ -669,13 +681,34 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                     Plant Location *
                   </label>
                   <select
+                    required
                     value={formData.plantLocation}
+                    disabled={plantScope.isPlantRestricted}
                     onChange={(e) => setFormData({ ...formData, plantLocation: e.target.value })}
-                    style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
+                    style={{
+                      width: "100%",
+                      padding: "9px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "13.5px",
+                      backgroundColor: plantScope.isPlantRestricted ? "#f8fafc" : "#ffffff",
+                      cursor: plantScope.isPlantRestricted ? "not-allowed" : "pointer",
+                      boxSizing: "border-box"
+                    }}
                   >
-                    <option value="Plant 1 - Hyderabad East CBG">Plant 1 - Hyderabad East CBG</option>
-                    <option value="Plant 2 - Medak Agri Hub">Plant 2 - Medak Agri Hub</option>
-                    <option value="Plant 3 - Nalgonda Biomass Facility">Plant 3 - Nalgonda Biomass Facility</option>
+                    <option value="">-- Choose Plant Location --</option>
+                    {plants.map(p => {
+                      const pName = p.pltNm || p.plantNm || p.name;
+                      const pId = p.pltId || p.plantId || p.id || pName;
+                      return (
+                        <option key={pId} value={pName}>
+                          {pName} {p.dist ? `(${p.dist})` : ""}
+                        </option>
+                      );
+                    })}
+                    {plantScope.isPlantRestricted && formData.plantLocation && !plants.some(p => (p.pltNm || p.plantNm || p.name) === formData.plantLocation) && (
+                      <option value={formData.plantLocation}>{formData.plantLocation}</option>
+                    )}
                   </select>
                 </div>
               </div>
@@ -702,6 +735,7 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                     type="number"
                     min="0"
                     required
+                    placeholder="e.g. 100"
                     value={formData.currentStock}
                     onChange={(e) => setFormData({ ...formData, currentStock: e.target.value })}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
@@ -716,6 +750,7 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                     type="number"
                     min="0"
                     required
+                    placeholder="e.g. 20"
                     value={formData.reorderThreshold}
                     onChange={(e) => setFormData({ ...formData, reorderThreshold: e.target.value })}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
@@ -746,6 +781,7 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                   <input
                     type="number"
                     min="0"
+                    placeholder="e.g. 22"
                     value={formData.unitCost}
                     onChange={(e) => setFormData({ ...formData, unitCost: e.target.value })}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
@@ -754,10 +790,11 @@ const AgriInventoryOverview = ({ screenPerm }) => {
 
                 <div>
                   <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                    Expiry Date
+                    Expiry Date *
                   </label>
                   <input
                     type="date"
+                    required
                     value={formData.expiryDate}
                     onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
@@ -770,7 +807,7 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Agritech Agro Seeds Ltd"
+                    placeholder="e.g. Telangana State Agro Federation"
                     value={formData.supplier}
                     onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box" }}
@@ -783,7 +820,7 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                   </label>
                   <textarea
                     rows={3}
-                    placeholder="Usage context, safety notes, storage instructions..."
+                    placeholder="e.g. Primary anaerobic digester feedstock buffer..."
                     value={formData.notes}
                     onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                     style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13.5px", backgroundColor: "#ffffff", boxSizing: "border-box", resize: "vertical" }}
@@ -888,6 +925,71 @@ const AgriInventoryOverview = ({ screenPerm }) => {
         </div>
       </div>
 
+      {/* Real-Time Multi-Tier Expiry Notification Banner */}
+      {expiryStats.total > 0 && (
+        <div style={{
+          background: "linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)",
+          border: "1.5px solid #fde68a",
+          borderRadius: "10px",
+          padding: "12px 18px",
+          marginBottom: "16px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "12px"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <div style={{
+              width: "36px",
+              height: "36px",
+              borderRadius: "50%",
+              backgroundColor: "#fef3c7",
+              color: "#d97706",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              border: "2px solid #f59e0b",
+              flexShrink: 0
+            }}>
+              <Clock size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: "13.5px", fontWeight: "800", color: "#92400e" }}>
+                Live Batch Expiry Monitor: {expiryStats.total} Feedstock Batches Expiring / Overdue
+              </div>
+              <div style={{ fontSize: "12px", color: "#b45309", display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "2px" }}>
+                {expiryStats.expired > 0 && <span style={{ color: "#dc2626", fontWeight: "700" }}>• {expiryStats.expired} Expired (Daily Overdue)</span>}
+                {expiryStats.below7 > 0 && <span style={{ color: "#dc2626", fontWeight: "600" }}>• {expiryStats.below7} &lt; 7 Days</span>}
+                {expiryStats.below15 > 0 && <span style={{ color: "#ea580c", fontWeight: "600" }}>• {expiryStats.below15} &lt; 15 Days</span>}
+                {expiryStats.below30 > 0 && <span style={{ color: "#d97706", fontWeight: "600" }}>• {expiryStats.below30} &lt; 30 Days</span>}
+                {expiryStats.below60 > 0 && <span style={{ color: "#ca8a04", fontWeight: "600" }}>• {expiryStats.below60} &lt; 60 Days</span>}
+                {expiryStats.below90 > 0 && <span style={{ color: "#0284c7", fontWeight: "600" }}>• {expiryStats.below90} &lt; 90 Days</span>}
+              </div>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              onClick={() => setExpiryFilter(expiryFilter === "any_expiring" ? "All" : "any_expiring")}
+              style={{
+                padding: "6px 14px",
+                borderRadius: "6px",
+                fontSize: "12px",
+                fontWeight: "600",
+                backgroundColor: expiryFilter === "any_expiring" ? "#92400e" : "#d97706",
+                color: "#ffffff",
+                border: "none",
+                cursor: "pointer",
+                boxShadow: "0 1px 3px rgba(217, 119, 6, 0.3)"
+              }}
+            >
+              {expiryFilter === "any_expiring" ? "Clear Expiry Filter" : "Filter Expiring Batches"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Search & Filter Controls */}
       <div className="inv-controls-card">
         <div className="inv-controls-row">
@@ -916,6 +1018,22 @@ const AgriInventoryOverview = ({ screenPerm }) => {
 
             <select
               className="inv-select"
+              value={expiryFilter}
+              onChange={(e) => setExpiryFilter(e.target.value)}
+              style={{ fontWeight: expiryFilter !== "All" ? "700" : "normal" }}
+            >
+              <option value="All">All Expiry Statuses</option>
+              <option value="any_expiring">⚠️ All Expiring / Overdue Batches</option>
+              <option value="expired">🚨 Expired (Daily Overdue)</option>
+              <option value="below_7">🔴 Below 7 Days (&lt; 7d)</option>
+              <option value="below_15">🟠 Below 15 Days (&lt; 15d)</option>
+              <option value="below_30">🟡 Below 30 Days (&lt; 30d)</option>
+              <option value="below_60">⏳ Below 60 Days (&lt; 60d)</option>
+              <option value="below_90">📅 Below 90 Days (&lt; 90d)</option>
+            </select>
+
+            <select
+              className="inv-select"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
@@ -927,13 +1045,19 @@ const AgriInventoryOverview = ({ screenPerm }) => {
 
             <select
               className="inv-select"
-              value={plantFilter}
+              value={plantScope.isPlantRestricted ? plantScope.userPltNm : plantFilter}
+              disabled={plantScope.isPlantRestricted}
               onChange={(e) => setPlantFilter(e.target.value)}
             >
-              <option value="All">All Plant Locations</option>
-              <option value="Plant 1 - Hyderabad East CBG">Plant 1 - Hyderabad East CBG</option>
-              <option value="Plant 2 - Medak Agri Hub">Plant 2 - Medak Agri Hub</option>
-              <option value="Plant 3 - Nalgonda Biomass Facility">Plant 3 - Nalgonda Biomass Facility</option>
+              {!plantScope.isPlantRestricted && <option value="All">All Plant Locations</option>}
+              {plants.map(p => {
+                const pName = p.pltNm || p.plantNm || p.name;
+                const pId = p.pltId || p.plantId || p.id || pName;
+                return <option key={pId} value={pName}>{pName}</option>;
+              })}
+              {plantScope.isPlantRestricted && plantScope.userPltNm && !plants.some(p => (p.pltNm || p.plantNm || p.name) === plantScope.userPltNm) && (
+                <option value={plantScope.userPltNm}>{plantScope.userPltNm}</option>
+              )}
             </select>
           </div>
         </div>
@@ -994,7 +1118,51 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                         <span className="inv-location-text">{item.plantLocation}</span>
                       </td>
                       <td>
-                        <span className="inv-date-text">{item.expiryDate || "N/A"}</span>
+                        {(() => {
+                          const exp = getExpiryTierDetails(item.expiryDate);
+                          return (
+                            <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                              <span className="inv-date-text" style={{ fontWeight: "600", color: "#1e293b" }}>
+                                {item.expiryDate || "N/A"}
+                              </span>
+                              {exp.isAlert && (
+                                <span style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  padding: "2px 7px",
+                                  borderRadius: "8px",
+                                  fontSize: "10.5px",
+                                  fontWeight: "700",
+                                  backgroundColor: exp.bg,
+                                  color: exp.color,
+                                  border: `1px solid ${exp.border}`,
+                                  width: "fit-content"
+                                }}>
+                                  <Clock size={10} />
+                                  {exp.badgeText}
+                                </span>
+                              )}
+                              {!exp.isAlert && exp.daysLeft !== null && exp.daysLeft > 90 && (
+                                <span style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  padding: "1px 6px",
+                                  borderRadius: "8px",
+                                  fontSize: "10px",
+                                  fontWeight: "600",
+                                  backgroundColor: "#ecfdf5",
+                                  color: "#059669",
+                                  border: "1px solid #a7f3d0",
+                                  width: "fit-content"
+                                }}>
+                                  Valid ({exp.daysLeft}d left)
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td>
                         <span className={`inv-status-pill ${
@@ -1004,43 +1172,36 @@ const AgriInventoryOverview = ({ screenPerm }) => {
                           {statusInfo.label}
                         </span>
                       </td>
-                      <td>
-                        <div className="inv-table-actions">
-                          {screenPerm.canEdit && (
-                            <button
-                              className="inv-icon-btn"
-                              title="Quick Stock Adjustment (+/-)"
-                              onClick={() => handleOpenAdjustModal(item)}
-                            >
-                              <ArrowUpDown size={15} color="#3b82f6" />
-                            </button>
-                          )}
-                          <button
-                            className="inv-icon-btn"
-                            title="View Details"
-                            onClick={() => handleOpenDetailModal(item)}
-                          >
-                            <Eye size={15} />
-                          </button>
-                          {screenPerm.canEdit && (
-                            <button
-                              className="inv-icon-btn"
-                              title="Edit Item"
-                              onClick={() => handleOpenEditModal(item)}
-                            >
-                              <Edit2 size={15} />
-                            </button>
-                          )}
-                          {screenPerm.canDelete && (
-                            <button
-                              className="inv-icon-btn danger"
-                              title="Delete Item"
-                              onClick={() => handleDeleteItem(item.id)}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </div>
+                      <td style={{ textAlign: "center" }}>
+                        <TableActionMenu
+                          actions={[
+                            {
+                              label: "Adjust Stock (+/-)",
+                              icon: ArrowUpDown,
+                              color: "#2563eb",
+                              hidden: !screenPerm.canEdit,
+                              onClick: () => handleOpenAdjustModal(item)
+                            },
+                            {
+                              label: "View Details",
+                              icon: Eye,
+                              onClick: () => handleOpenDetailModal(item)
+                            },
+                            {
+                              label: "Edit Item",
+                              icon: Edit2,
+                              hidden: !screenPerm.canEdit,
+                              onClick: () => handleOpenEditModal(item)
+                            },
+                            {
+                              label: "Delete Item",
+                              icon: Trash2,
+                              danger: true,
+                              hidden: !screenPerm.canDelete,
+                              onClick: () => handleDeleteItem(item.id)
+                            }
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

@@ -105,6 +105,7 @@ D:\sample\bionova-backend\src\main\java\com\bionova\entity\DeptCoyPltMap.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\DesignationMaster.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\dispatchlogistics\FleetDriver.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\dispatchlogistics\LogisticsWeighbridgeSlip.java
+D:\sample\bionova-backend\src\main\java\com\bionova\entity\dispatchlogistics\RouteCorridor.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\dispatchlogistics\TransitTemperatureLog.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\dispatchlogistics\VehicleTripSheet.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\dpr\DprRecord.java
@@ -120,6 +121,9 @@ D:\sample\bionova-backend\src\main\java\com\bionova\entity\executive\ExecutivePr
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\executive\ExecutiveRevenueRecord.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\ExternalEmployee.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\harvesting\HarvestBatch.java
+D:\sample\bionova-backend\src\main\java\com\bionova\entity\harvesting\HarvestMachinery.java
+D:\sample\bionova-backend\src\main\java\com\bionova\entity\harvesting\PlantationParcel.java
+D:\sample\bionova-backend\src\main\java\com\bionova\entity\harvesting\SilageBunker.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\inventory\InventoryAlert.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\inventory\InventoryCivilBom.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\inventory\InventoryFastener.java
@@ -182,6 +186,7 @@ D:\sample\bionova-backend\src\main\java\com\bionova\repository\DeptCoyPltMapRepo
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\DesignationRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\dispatchlogistics\FleetDriverRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\dispatchlogistics\LogisticsWeighbridgeSlipRepository.java
+D:\sample\bionova-backend\src\main\java\com\bionova\repository\dispatchlogistics\RouteCorridorRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\dispatchlogistics\TransitTemperatureLogRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\dispatchlogistics\VehicleTripSheetRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\dpr\DprRecordRepository.java
@@ -197,6 +202,9 @@ D:\sample\bionova-backend\src\main\java\com\bionova\repository\executive\Executi
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\executive\ExecutiveRevenueRecordRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\ExternalEmployeeRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\harvesting\HarvestBatchRepository.java
+D:\sample\bionova-backend\src\main\java\com\bionova\repository\harvesting\HarvestMachineryRepository.java
+D:\sample\bionova-backend\src\main\java\com\bionova\repository\harvesting\PlantationParcelRepository.java
+D:\sample\bionova-backend\src\main\java\com\bionova\repository\harvesting\SilageBunkerRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\inventory\InventoryAlertRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\inventory\InventoryCivilBomRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\inventory\InventoryFastenerRepository.java
@@ -252,8 +260,10 @@ D:\sample\bionova-backend\src\main\java\com\bionova\service\EmployeeSettingsServ
 D:\sample\bionova-backend\src\main\java\com\bionova\service\ExternalTaskAccessService.java
 D:\sample\bionova-backend\src\main\java\com\bionova\service\inventory\SkuGenerationService.java
 D:\sample\bionova-backend\src\main\java\com\bionova\service\MasterDataService.java
+D:\sample\bionova-backend\src\main\java\com\bionova\service\ModulesSummaryService.java
 D:\sample\bionova-backend\src\main\java\com\bionova\service\NotificationService.java
 D:\sample\bionova-backend\src\main\java\com\bionova\service\PasswordResetService.java
+D:\sample\bionova-backend\src\main\java\com\bionova\service\PlantScopeService.java
 D:\sample\bionova-backend\src\main\java\com\bionova\service\ProcessWorkflowService.java
 D:\sample\bionova-backend\src\main\java\com\bionova\service\ProjectAccessControlService.java
 D:\sample\bionova-backend\src\main\java\com\bionova\service\ProjectDashboardService.java
