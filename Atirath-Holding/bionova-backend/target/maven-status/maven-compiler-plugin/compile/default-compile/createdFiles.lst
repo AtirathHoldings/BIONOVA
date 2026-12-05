@@ -154,6 +154,7 @@ com\bionova\repository\MilestoneLiveRepository.class
 com\bionova\service\PasswordResetService.class
 com\bionova\controller\ProcessConfigController.class
 com\bionova\entity\ProjectAccess.class
+com\bionova\service\EmailService.class
 com\bionova\entity\MilestoneDraft.class
 com\bionova\controller\AssetMaintenanceController.class
 com\bionova\entity\StateMaster.class

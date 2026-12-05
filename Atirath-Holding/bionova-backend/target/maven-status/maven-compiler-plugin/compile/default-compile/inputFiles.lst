@@ -114,6 +114,7 @@ D:\sample\bionova-backend\src\main\java\com\bionova\entity\EmployeeLoginActivity
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\EmployeeSettings.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\executive\ExecutiveAlert.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\executive\ExecutiveBudgetItem.java
+D:\sample\bionova-backend\src\main\java\com\bionova\entity\executive\ExecutiveCapexItem.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\executive\ExecutiveComplianceRecord.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\executive\ExecutiveEscrowAccount.java
 D:\sample\bionova-backend\src\main\java\com\bionova\entity\executive\ExecutiveFundingSource.java
@@ -195,6 +196,7 @@ D:\sample\bionova-backend\src\main\java\com\bionova\repository\EmployeeRepositor
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\EmployeeSettingsRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\executive\ExecutiveAlertRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\executive\ExecutiveBudgetItemRepository.java
+D:\sample\bionova-backend\src\main\java\com\bionova\repository\executive\ExecutiveCapexItemRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\executive\ExecutiveComplianceRecordRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\executive\ExecutiveEscrowAccountRepository.java
 D:\sample\bionova-backend\src\main\java\com\bionova\repository\executive\ExecutiveFundingSourceRepository.java
