@@ -1,10 +1,15 @@
 package com.bionova.controller;
 
 import com.bionova.entity.dpr.DprRecord;
+import com.bionova.entity.Employee;
+import com.bionova.repository.EmployeeRepository;
 import com.bionova.repository.dpr.DprRecordRepository;
 import com.bionova.service.PlantScopeService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -22,17 +27,38 @@ public class DprController {
     @Autowired
     private PlantScopeService plantScopeService;
 
+    @Autowired
+    private EmployeeRepository employeeRepository;
+
     @GetMapping
-    public List<DprRecord> getAll(@RequestParam(required = false) String plantLocation) {
+    public ResponseEntity<List<DprRecord>> getAll(@RequestParam(required = false) String plantLocation) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getName() == null || authentication.getName().isBlank()
+                || "anonymousUser".equalsIgnoreCase(authentication.getName())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        Employee employee = employeeRepository.findByEmail(authentication.getName()).orElse(null);
+        if (employee == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        String actorName = ((employee.getFirstName() == null ? "" : employee.getFirstName().trim()) + " "
+                + (employee.getLastName() == null ? "" : employee.getLastName().trim())).trim();
+        if (actorName.isBlank()) {
+            return ResponseEntity.ok(List.of());
+        }
+
         String targetPlant = plantScopeService.getEffectivePlant(plantLocation);
-        List<DprRecord> list = dprRepository.findAll();
+        List<DprRecord> list = dprRepository.findByAuditTrailContainingIgnoreCase(actorName);
         if (targetPlant != null && !targetPlant.isBlank()) {
-            return list.stream()
+            list = list.stream()
                     .filter(d -> plantScopeService.isPlantMatch(d.getPlantLocation(), targetPlant)
                             || (d.getProjectName() != null && plantScopeService.isPlantMatch(d.getProjectName(), targetPlant)))
                     .toList();
         }
-        return list;
+        return ResponseEntity.ok(list);
     }
 
     @GetMapping("/{id}")
