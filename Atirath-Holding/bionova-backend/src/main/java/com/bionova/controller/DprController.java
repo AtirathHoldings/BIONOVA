@@ -32,30 +32,16 @@ public class DprController {
 
     @GetMapping
     public ResponseEntity<List<DprRecord>> getAll(@RequestParam(required = false) String plantLocation) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()
-                || authentication.getName() == null || authentication.getName().isBlank()
-                || "anonymousUser".equalsIgnoreCase(authentication.getName())) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-
-        Employee employee = employeeRepository.findByEmail(authentication.getName()).orElse(null);
-        if (employee == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-
-        String actorName = ((employee.getFirstName() == null ? "" : employee.getFirstName().trim()) + " "
-                + (employee.getLastName() == null ? "" : employee.getLastName().trim())).trim();
+        String actorName = getCurrentActorName();
         if (actorName.isBlank()) {
-            return ResponseEntity.ok(List.of());
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        String targetPlant = plantScopeService.getEffectivePlant(plantLocation);
+        PlantScopeService.Scope plantScope = plantScopeService.resolveScope(plantLocation);
         List<DprRecord> list = dprRepository.findByAuditTrailContainingIgnoreCase(actorName);
-        if (targetPlant != null && !targetPlant.isBlank()) {
+        if (plantScopeService.requiresFiltering(plantScope)) {
             list = list.stream()
-                    .filter(d -> plantScopeService.isPlantMatch(d.getPlantLocation(), targetPlant)
-                            || (d.getProjectName() != null && plantScopeService.isPlantMatch(d.getProjectName(), targetPlant)))
+                    .filter(d -> plantScopeService.isPlantMatch(d.getPlantLocation(), d.getProjectName(), plantScope))
                     .toList();
         }
         return ResponseEntity.ok(list);
@@ -63,9 +49,30 @@ public class DprController {
 
     @GetMapping("/{id}")
     public ResponseEntity<DprRecord> getById(@PathVariable String id) {
+        String actorName = getCurrentActorName();
+        if (actorName.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        PlantScopeService.Scope plantScope = plantScopeService.resolveScope(null);
         return dprRepository.findById(id)
+                .filter(record -> record.getAuditTrail() != null
+                        && record.getAuditTrail().toLowerCase().contains(actorName.toLowerCase())
+                        && plantScopeService.isPlantMatch(record.getPlantLocation(), record.getProjectName(), plantScope))
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    private String getCurrentActorName() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getName() == null || authentication.getName().isBlank()
+                || "anonymousUser".equalsIgnoreCase(authentication.getName())) {
+            return "";
+        }
+        Employee employee = employeeRepository.findByEmail(authentication.getName()).orElse(null);
+        if (employee == null) return "";
+        return ((employee.getFirstName() == null ? "" : employee.getFirstName().trim()) + " "
+                + (employee.getLastName() == null ? "" : employee.getLastName().trim())).trim();
     }
 
     @PostMapping

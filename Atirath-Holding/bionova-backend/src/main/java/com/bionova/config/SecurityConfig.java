@@ -5,7 +5,6 @@ import com.bionova.security.RbacGuardFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -16,24 +15,14 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.net.URI;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 @Configuration
 public class SecurityConfig {
 
-    @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,https://bionova-sable.vercel.app,https://bionova-sandbox.vercel.app}")
+    @Value("${app.cors.allowed-origins:http://localhost:5173}")
     private String allowedOrigins;
-
-    @Value("${FRONTEND_URL:}")
-    private String frontendUrl;
-
-    @Value("${app.base-url:}")
-    private String appBaseUrl;
 
     private final JwtAuthFilter jwtAuthFilter;
     private final RbacGuardFilter rbacGuardFilter;
@@ -56,7 +45,6 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // Public endpoints – no token needed
                 .requestMatchers(
                     "/ws/**",
@@ -86,67 +74,13 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(resolveAllowedOriginPatterns());
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
-        configuration.setAllowedHeaders(List.of("*"));
-        configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
+        configuration.setAllowedOrigins(Arrays.asList(allowedOrigins.split(",")));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
         configuration.setAllowCredentials(true);
-        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
-    }
-
-    private List<String> resolveAllowedOriginPatterns() {
-        Set<String> origins = new LinkedHashSet<>();
-        addOriginsFromCsv(origins, allowedOrigins);
-        addOriginIfValid(origins, frontendUrl);
-        addOriginIfValid(origins, appBaseUrl);
-        origins.add("https://bionova-sable.vercel.app");
-        origins.add("https://bionova-sandbox.vercel.app");
-        origins.add("https://bionova-*.vercel.app");
-        origins.add("http://localhost:*");
-        origins.add("http://127.0.0.1:*");
-        return new ArrayList<>(origins);
-    }
-
-    private void addOriginsFromCsv(Set<String> origins, String csv) {
-        if (csv == null || csv.isBlank()) {
-            return;
-        }
-        for (String entry : csv.split(",")) {
-            addOriginIfValid(origins, entry);
-        }
-    }
-
-    private void addOriginIfValid(Set<String> origins, String rawOrigin) {
-        if (rawOrigin == null) {
-            return;
-        }
-        String trimmed = rawOrigin.trim();
-        while (trimmed.endsWith("/")) {
-            trimmed = trimmed.substring(0, trimmed.length() - 1);
-        }
-        if (trimmed.isEmpty()) {
-            return;
-        }
-        if (trimmed.contains("*")) {
-            origins.add(trimmed);
-            return;
-        }
-        try {
-            URI uri = URI.create(trimmed);
-            if (uri.getScheme() != null && uri.getHost() != null) {
-                int port = uri.getPort();
-                String normalized = uri.getScheme().toLowerCase() + "://" + uri.getHost()
-                    + (port != -1 ? ":" + port : "");
-                origins.add(normalized);
-                return;
-            }
-        } catch (IllegalArgumentException ignored) {
-            // Keep an explicitly configured origin even if it is not a standard URI.
-        }
-        origins.add(trimmed);
     }
 }
